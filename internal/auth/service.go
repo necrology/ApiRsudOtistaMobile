@@ -77,12 +77,10 @@ func (s *Service) RegisterUser(
 		return errors.New("data registrasi tidak valid")
 	}
 
-	existingEmail, err := s.Repo.FindUserByEmail(req.Email)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-
-	if existingEmail != nil {
+	if err = s.Repo.PrepareRegistrationEmail(req.Email); err != nil {
+		if !errors.Is(err, repository.ErrMobileAccountAlreadyActive) {
+			return err
+		}
 		if err := consumeDummyOTPWork(); err != nil {
 			return err
 		}
@@ -200,6 +198,9 @@ func (s *Service) SetPassword(
 	if err != nil {
 		if errors.Is(err, repository.ErrInvalidAuthTicket) {
 			return nil, errors.New("registration ticket tidak valid atau kedaluwarsa")
+		}
+		if errors.Is(err, repository.ErrMobileAccountAlreadyActive) {
+			return nil, ErrAccountAlreadyRegistered
 		}
 		return nil, err
 	}
@@ -443,6 +444,7 @@ func (s *Service) requestAccountDeletion(
 }
 
 func (s *Service) ConfirmAccountDeletion(
+	ctx context.Context,
 	userID int64,
 	otp string,
 ) error {
@@ -450,7 +452,7 @@ func (s *Service) ConfirmAccountDeletion(
 		return errors.New("otp penghapusan akun tidak valid")
 	}
 
-	deleted, err := s.Repo.DeleteAccount(userID, strings.TrimSpace(otp))
+	deleted, err := s.Repo.DeleteMobileAccount(ctx, userID, strings.TrimSpace(otp))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return errors.New("otp penghapusan akun tidak valid")
@@ -464,6 +466,7 @@ func (s *Service) ConfirmAccountDeletion(
 }
 
 func (s *Service) ConfirmAccountDeletionByIdentifier(
+	ctx context.Context,
 	req model.ConfirmAccountDeletion,
 ) error {
 	if !validOTPFormat(req.OTP) {
@@ -481,9 +484,8 @@ func (s *Service) ConfirmAccountDeletionByIdentifier(
 		return err
 	}
 
-	return s.ConfirmAccountDeletion(user.ID, req.OTP)
+	return s.ConfirmAccountDeletion(ctx, user.ID, req.OTP)
 }
-
 func (s *Service) RequestMedicalRecordClaim(
 	userID int64,
 	req model.RequestMedicalRecordClaim,

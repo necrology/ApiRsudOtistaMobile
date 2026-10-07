@@ -221,7 +221,7 @@ func (h *AuthHandler) ConfirmAccountDeletion(c *fiber.Ctx) error {
 	if err := c.BodyParser(&req); err != nil {
 		return response.Error(c, fiber.StatusBadRequest, "invalid request body")
 	}
-	if err := h.Service.ConfirmAccountDeletion(principal.UserID, req.OTP); err != nil {
+	if err := h.Service.ConfirmAccountDeletion(c.UserContext(), principal.UserID, req.OTP); err != nil {
 		return handleAuthError(c, err, fiber.StatusBadRequest, "gagal menghapus akun")
 	}
 
@@ -248,7 +248,7 @@ func (h *AuthHandler) ConfirmAccountDeletionWeb(c *fiber.Ctx) error {
 	if err := c.BodyParser(&req); err != nil {
 		return response.Error(c, fiber.StatusBadRequest, "invalid request body")
 	}
-	if err := h.Service.ConfirmAccountDeletionByIdentifier(req); err != nil {
+	if err := h.Service.ConfirmAccountDeletionByIdentifier(c.UserContext(), req); err != nil {
 		return handleAuthError(c, err, fiber.StatusBadRequest, "gagal menghapus akun")
 	}
 
@@ -261,7 +261,6 @@ func accountDeletionResponse() fiber.Map {
 		"retained_data": "Rekam medis dan catatan pelayanan rumah sakit tidak ikut dihapus karena dikelola sebagai dokumen pelayanan kesehatan.",
 	}
 }
-
 func (h *AuthHandler) RequestMedicalRecordClaim(c *fiber.Ctx) error {
 	principal, ok := authmiddleware.PrincipalFromContext(c)
 	if !ok {

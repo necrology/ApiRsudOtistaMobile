@@ -100,6 +100,30 @@ func (r *AuthRepository) CompleteRegistration(
 		return nil, err
 	}
 
+	var existingUserID int64
+	var existingDeleted bool
+	err = tx.QueryRowContext(ctx, `
+		SELECT id, COALESCE(is_deleted, FALSE)
+		FROM user_mobile
+		WHERE email = ?
+		LIMIT 1
+		FOR UPDATE
+	`, user.Email).Scan(&existingUserID, &existingDeleted)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if err == nil {
+		if !existingDeleted {
+			return nil, ErrMobileAccountAlreadyActive
+		}
+		if err = deleteMobileAuthArtifactsTx(ctx, tx, existingUserID, user.Email); err != nil {
+			return nil, err
+		}
+		if _, err = tx.ExecContext(ctx, "DELETE FROM user_mobile WHERE id = ?", existingUserID); err != nil {
+			return nil, err
+		}
+	}
+
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO user_mobile(
 			username,
@@ -122,11 +146,18 @@ func (r *AuthRepository) CompleteRegistration(
 	user.Password = passwordHash
 	user.EmailVerified = true
 
+	// Registration is complete; remove every registration ticket and OTP for
+	// this email so the client cannot become attached to stale OTP state.
 	if _, err = tx.ExecContext(ctx, `
-		UPDATE auth_ticket_mobile
-		SET used_at = NOW()
-		WHERE id = ? AND used_at IS NULL
-	`, ticketID); err != nil {
+		DELETE FROM auth_ticket_mobile
+		WHERE email = ? AND purpose = ?
+	`, user.Email, purpose); err != nil {
+		return nil, err
+	}
+	if _, err = tx.ExecContext(ctx, `
+		DELETE FROM otp_verif_email_mobile
+		WHERE email = ?
+	`, user.Email); err != nil {
 		return nil, err
 	}
 

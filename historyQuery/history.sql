@@ -545,10 +545,11 @@ ALTER TABLE `otp_medical_record_claim_mobile`
     ADD COLUMN `used_at` DATETIME(6) NULL DEFAULT NULL AFTER `locked_at`;
 
 -- ============================================================
--- 2026-08-27: OTP penghapusan akun SIPANTES OTISTA
+-- 2026-10-07: OTP penghapusan akun mobile dan pembersihan lifecycle auth
 -- ============================================================
--- Backup tabel auth mobile sebelum migrasi. Tabel ini hanya menyimpan OTP
--- ter-hash untuk konfirmasi penghapusan akun dan tidak menyimpan rekam medis.
+-- Penghapusan hanya mencakup `user_mobile` dan artefak autentikasi mobile.
+-- Tabel pasien, rekam medis, registrasi, resep, lab, radiologi, dan data
+-- pelayanan rumah sakit tidak boleh dihapus oleh alur ini.
 
 CREATE TABLE IF NOT EXISTS `otp_account_deletion_mobile` (
     `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
