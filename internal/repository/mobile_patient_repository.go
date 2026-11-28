@@ -938,73 +938,48 @@ func (r *MobilePatientRepository) RadiologyResults(ctx context.Context, userID i
 		return nil, err
 	}
 
-	limit = normalizeMobileLimit(limit)
+	results := make([]MobilePatientRadiologyResult, 0)
+	if strings.TrimSpace(profile.NoRM) == "" {
+		return results, nil
+	}
 
+	// PACS stores the patient number as text. Match it without numeric coercion
+	// so leading zeros and distinct patient numbers are respected.
 	query := `
 	SELECT
-		COALESCE(MAX(re.id), MAX(hr.id), MAX(ord.id), r.id) AS id,
-		COALESCE(r.reg_id, ''),
-		COALESCE(DATE_FORMAT(r.tgl_order, '%Y-%m-%d'), DATE_FORMAT(r.created_at, '%Y-%m-%d'), ''),
-		COALESCE(po.nama, ''),
-		COALESCE(MAX(dokter_ahli.nama), MAX(dokter_pengirim.nama), MAX(dokter_reg.nama), MAX(hr.dokter), ''),
-		COALESCE(MAX(re.no_dokument), ''),
-		COALESCE(MAX(re.tglPeriksa), ''),
-		COALESCE(DATE_FORMAT(MAX(re.tanggal_eksp), '%Y-%m-%d'), ''),
-		COALESCE(GROUP_CONCAT(DISTINCT ord.pemeriksaan SEPARATOR ', '), GROUP_CONCAT(DISTINCT hr.pemeriksaan SEPARATOR ', '), ''),
-		COALESCE(GROUP_CONCAT(DISTINCT ord.jenis SEPARATOR ', '), ''),
-		COALESCE(MAX(ord.status), ''),
-		COALESCE(MAX(ord.source), ''),
-		COALESCE(GROUP_CONCAT(DISTINCT re.klinis SEPARATOR '\n'), ''),
-		COALESCE(GROUP_CONCAT(DISTINCT dr.resum SEPARATOR '\n'), ''),
-		COALESCE(GROUP_CONCAT(DISTINCT re.ekspertise SEPARATOR '\n'), ''),
-		COALESCE(DATE_FORMAT(MAX(ord.created_at), '%Y-%m-%d %H:%i'), ''),
-		COALESCE(DATE_FORMAT(MAX(hr.created_at), '%Y-%m-%d %H:%i'), '')
-	FROM registrasis r
-	LEFT JOIN polis po ON po.id = r.poli_id
-	LEFT JOIN pegawais dokter_reg ON dokter_reg.id = CAST(r.dokter_id AS UNSIGNED)
-	LEFT JOIN order_radiologi ord ON ord.registrasi_id = r.id
-	LEFT JOIN hasilradiologis hr ON hr.registrasi_id = r.id
-	LEFT JOIN detailradiologis dr ON dr.hasilradiologi_id = hr.id
-	LEFT JOIN radiologi_ekspertises re ON re.registrasi_id = r.id
-		AND (re.pasien_id = ? OR re.pasien_id IS NULL OR re.pasien_id = 0)
-	LEFT JOIN pegawais dokter_ahli ON dokter_ahli.id = re.dokter_id
-	LEFT JOIN pegawais dokter_pengirim ON dokter_pengirim.id = re.dokter_pengirim
-	WHERE r.pasien_id = ?
-	AND (ord.id IS NOT NULL OR hr.id IS NOT NULL OR re.id IS NOT NULL)
-	GROUP BY r.id, r.reg_id, r.tgl_order, r.created_at, po.nama
-	ORDER BY COALESCE(MAX(re.tanggal_eksp), MAX(ord.created_at), MAX(hr.created_at), r.created_at) DESC, r.id DESC
+		pe.id,
+		COALESCE(pe.acc_number, ''),
+		COALESCE(DATE_FORMAT(pe.created_at, '%Y-%m-%d'), ''),
+		pe.expertise,
+		COALESCE(DATE_FORMAT(pe.created_at, '%Y-%m-%d %H:%i'), '')
+	FROM pacs_expertise pe
+	WHERE CAST(CONVERT(pe.no_rm USING utf8mb4) AS BINARY) = CAST(CONVERT(? USING utf8mb4) AS BINARY)
+	AND LENGTH(TRIM(pe.expertise)) > 0
+	ORDER BY pe.created_at DESC, pe.id DESC
 	LIMIT ?
 	`
 
-	rows, err := r.DB.QueryContext(ctx, query, profile.ID, profile.ID, limit)
+	rows, err := r.DB.QueryContext(ctx, query, profile.NoRM, normalizeMobileLimit(limit))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	results := make([]MobilePatientRadiologyResult, 0)
 	for rows.Next() {
 		var result MobilePatientRadiologyResult
+		var expertiseHTML string
 		if err = rows.Scan(
 			&result.ID,
-			&result.Registration,
-			&result.VisitDate,
-			&result.Polyclinic,
-			&result.Doctor,
 			&result.DocumentNumber,
-			&result.ExamDate,
 			&result.ResultDate,
-			&result.Examination,
-			&result.OrderType,
-			&result.Status,
-			&result.Source,
-			&result.ClinicalNote,
-			&result.ResultSummary,
-			&result.Expertise,
-			&result.OrderCreatedAt,
+			&expertiseHTML,
 			&result.ResultCreatedAt,
 		); err != nil {
 			return nil, err
+		}
+		result.Expertise = radiologyExpertiseText(expertiseHTML)
+		if result.Expertise == "" {
+			continue
 		}
 		results = append(results, result)
 	}
