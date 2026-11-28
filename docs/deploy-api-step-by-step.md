@@ -9,7 +9,7 @@ Bahasa dibuat sederhana supaya bisa diikuti oleh operator/non-programmer.
 Setelah mengikuti panduan ini, API akan berjalan di server dan bisa dicek lewat:
 
 ```text
-https://otista.maulana-gandawijaya.my.id/api/v1/health
+https://api-mobile.rsudotista.my.id/api/v1/health
 ```
 
 Jika hasilnya `status: ok`, berarti API hidup dan berhasil melakukan ping database. Jika database gagal, endpoint mengembalikan `503`.
@@ -325,7 +325,7 @@ Jika health menghasilkan `503`, periksa `.env`, konektivitas, dan hak akses data
 Buka browser:
 
 ```text
-https://otista.maulana-gandawijaya.my.id/api/v1/health
+https://api-mobile.rsudotista.my.id/api/v1/health
 ```
 
 Jika muncul `success: true`, deploy sudah berhasil.
